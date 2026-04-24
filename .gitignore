@@ -20,3 +20,5 @@ ENV/
 
 tn_colleges_data/scraper.log
 tn_colleges_data/*.log
+
+.env

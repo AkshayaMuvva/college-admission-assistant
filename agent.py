@@ -5,10 +5,8 @@ import os
 from typing import TypedDict, Annotated
 import operator
 from dotenv import load_dotenv
-load_dotenv()
-
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 from langgraph.graph import StateGraph, END
 from step3_retriever import Retriever, detect_intent
 from rag_tools import (
@@ -19,6 +17,8 @@ from rag_tools import (
     build_generation_context_tool,
     format_answer_tool,
 )
+
+load_dotenv()
 
 MAX_RETRIES          = 1
 TOP_K                = 5
@@ -47,10 +47,6 @@ Response quality rules:
      - Next Step
 5. Use bullets for lists and avoid repetitive filler text.
 6. Keep tone natural and conversational, not robotic.
-7. If the user asks only for deadlines, important dates, or last dates, answer only that section and do not add fees, exams, eligibility, or next steps unless asked.
-8. If the user asks only for documents, answer only document requirements and verification details. Do not add deadlines, fees, exams, eligibility, or next steps unless asked.
-9. If the user asks only for fees, answer only fees or payment details. Do not add deadlines, exams, eligibility, documents, or next steps unless asked.
-10. If the user asks only for admission steps/process, answer only the process and next step details. Do not add fees, exams, eligibility, or document lists unless asked.
 
 If the user asks follow-up details for a previously clarified college, continue with that chosen college.
 """
@@ -276,24 +272,51 @@ def node_generate_response(state: AgentState, llm) -> AgentState:
 
     print(f"[generate] using {len(chunks)} chunks after filtering")
 
-    response = llm.invoke(llm_messages)
-    raw_content = response.content
-    if isinstance(raw_content, str):
-        answer = raw_content
-    elif isinstance(raw_content, list):
-        parts = []
-        for item in raw_content:
-            if isinstance(item, str):
-                parts.append(item)
-            elif isinstance(item, dict) and item.get("text"):
-                parts.append(str(item["text"]))
-            else:
-                text_attr = getattr(item, "text", None)
-                if text_attr:
-                    parts.append(str(text_attr))
-        answer = "\n".join(p.strip() for p in parts if p and p.strip())
-    else:
-        answer = str(raw_content)
+    def _coerce_content(raw_content) -> str:
+        if isinstance(raw_content, str):
+            return raw_content
+        if isinstance(raw_content, list):
+            parts = []
+            for item in raw_content:
+                if isinstance(item, str):
+                    parts.append(item)
+                elif isinstance(item, dict) and item.get("text"):
+                    parts.append(str(item["text"]))
+                else:
+                    text_attr = getattr(item, "text", None)
+                    if text_attr:
+                        parts.append(str(text_attr))
+            return "\n".join(p.strip() for p in parts if p and p.strip())
+        return str(raw_content)
+
+    max_continuations = 2
+    answer_parts: list[str] = []
+    running_messages = list(llm_messages)
+
+    for _ in range(max_continuations + 1):
+        response = llm.invoke(running_messages)
+        chunk_text = _coerce_content(response.content).strip()
+        if chunk_text:
+            answer_parts.append(chunk_text)
+
+        metadata = getattr(response, "response_metadata", {}) or {}
+        finish_reason = (metadata.get("finish_reason") or "").lower()
+        hit_length_limit = finish_reason in {"length", "max_tokens"}
+
+        if not hit_length_limit:
+            break
+
+        running_messages.append(AIMessage(content=chunk_text))
+        running_messages.append(
+            HumanMessage(
+                content=(
+                    "Continue exactly from where you stopped. "
+                    "Do not repeat previous lines."
+                )
+            )
+        )
+
+    answer = "\n".join(part for part in answer_parts if part).strip()
 
     return {
         **state,
@@ -321,15 +344,15 @@ def node_format_output(state: AgentState) -> AgentState:
 # ---------------- GRAPH (UNCHANGED) ----------------
 
 def build_agent(api_key=None):
-    key = api_key or os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+    key = api_key or os.environ.get("GROQ_API_KEY")
     if not key:
-        raise ValueError("Set GOOGLE_API_KEY or GEMINI_API_KEY")
+        raise ValueError("Set GROQ_API_KEY")
 
-    llm = ChatGoogleGenerativeAI(
-        model="gemini-3-flash-preview",
-        google_api_key=key,
+    llm = ChatGroq(
+        model="llama-3.1-8b-instant",
+        groq_api_key=key,
         temperature=0,
-        max_output_tokens=1024,
+        max_tokens=3072,
     )
 
     retriever = Retriever()
