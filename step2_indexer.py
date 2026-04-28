@@ -71,7 +71,5 @@ def main():
     print(f"  DB path          : ./{DB_PATH}/")
     print(f"{'='*50}")
 
-
-    # Sanity checks and ad-hoc queries removed for clean submission.
 if __name__ == "__main__":
     main()

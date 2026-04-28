@@ -254,7 +254,6 @@ class Retriever:
                 "text": doc,
                 "distance": round(dist, 4),
                 "confidence": "high" if dist < CONFIDENCE_THRESHOLD else "low",
-                # 🔥 NEW
                 "score": keyword_score(query, doc)
             })
 
@@ -509,6 +508,3 @@ class Retriever:
         lines = [f"{i}. {step}" for i, step in enumerate(picked[:max_steps], 1)]
         title = f"SYNTHESIZED STEP-BY-STEP FLOW (rule-based) for {college_filter}"
         return title + "\n" + "\n".join(lines)
-
-
-# Test harness removed for clean submission. Import and use `Retriever` from application code.
