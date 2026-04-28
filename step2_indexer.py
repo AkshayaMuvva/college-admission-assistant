@@ -1,21 +1,3 @@
-"""
-STEP 2 — INDEXER  (v3)
-======================
-Embeds chunks using sentence-transformers/all-MiniLM-L6-v2 and stores
-in ChromaDB. The embedding function is attached to the collection so
-the retriever never needs to manage it separately.
-
-SETUP (run once):
-    pip install sentence-transformers chromadb
-    # Model downloads ~80 MB from HuggingFace on first run
-
-RUN ORDER:
-    python step1_chunker.py   →  chunks.json
-    python step2_indexer.py   →  chroma_db/
-    python step3_retriever.py →  test queries
-    python agent.py           →  interactive chat
-"""
-
 import json, time
 from pathlib import Path
 import chromadb
@@ -90,34 +72,6 @@ def main():
     print(f"{'='*50}")
 
 
-    # Sanity test
-    print("\nSanity check ...")
-
-    tests = [
-        ("entrance exam for VIT computer science", {"chunk_type": "courses"}),
-        ("documents required for SRM admission", {
-            "$or": [
-                {"chunk_type": "documents"},
-                {"chunk_type": "documents_inferred"}
-            ]
-        }),
-        ("how to apply Anna University steps", {"chunk_type": "admission"}),
-    ]
-
-    for q, where in tests:
-        r = collection.query(query_texts=[q], n_results=2, where=where)
-
-        if not r["documents"][0]:
-            print(f"\n  Q: {q}")
-            print("    → No filtered results, retrying without filter...")
-            r = collection.query(query_texts=[q], n_results=2)
-
-        print(f"\n  Q: {q}")
-        for doc, meta, dist in zip(r["documents"][0], r["metadatas"][0], r["distances"][0]):
-            college_name = meta.get("college_name", "Unknown")
-            chunk_type = meta.get("chunk_type", "missing chunk_type")
-            print(f"    → {college_name} [{chunk_type}] dist={dist:.3f}")
-            print(f"       {doc[:100]}...")
-            
+    # Sanity checks and ad-hoc queries removed for clean submission.
 if __name__ == "__main__":
     main()

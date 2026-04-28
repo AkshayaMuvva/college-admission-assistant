@@ -1,6 +1,3 @@
-
-# AGENT.PY — STRICT UPGRADE (PRESERVES ORIGINAL STRUCTURE)
-
 import os
 from typing import TypedDict, Annotated
 import operator
@@ -22,7 +19,7 @@ load_dotenv()
 
 MAX_RETRIES          = 1
 TOP_K                = 5
-CONFIDENCE_THRESHOLD = 0.35   # 🔥 aligned with retriever
+CONFIDENCE_THRESHOLD = 0.35   
 
 
 SYSTEM_PROMPT = """You are a helpful Tamil Nadu Engineering College Admission Assistant.
@@ -84,7 +81,6 @@ def _build_eligibility_details_question(college: str | None) -> str:
     )
 
 
-# ---------------- NODE 1 (UNCHANGED) ----------------
 
 def node_parse_intent(state: AgentState, retriever: Retriever) -> AgentState:
     query  = state["messages"][-1].content
@@ -125,7 +121,6 @@ def node_request_clarification(state: AgentState) -> AgentState:
     }
 
 
-# ---------------- NODE 2 (UNCHANGED) ----------------
 
 def node_rag_retriever(state: AgentState, retriever: Retriever) -> AgentState:
     query = state["messages"][-1].content
@@ -146,8 +141,6 @@ def node_rag_retriever(state: AgentState, retriever: Retriever) -> AgentState:
 
     return {**state, "retrieved_chunks": chunks}
 
-
-# ---------------- NODE 3 (UNCHANGED) ----------------
 
 def node_check_confidence(state: AgentState) -> AgentState:
     chunks = state["retrieved_chunks"]
@@ -189,22 +182,17 @@ def node_synthesize_flow(state: AgentState, retriever: Retriever) -> AgentState:
     return {**state, "synthesized_flow": synthesized}
 
 
-# ---------------- 🔥 NODE 4 (STRICT UPGRADE ONLY) ----------------
-# ONLY MODIFY node_generate_response (STRICT UPGRADE)
-
 def node_generate_response(state: AgentState, llm) -> AgentState:
     chunks = state["retrieved_chunks"]
     query  = state["messages"][-1].content
     intent = state["intent"]
     college = state["college_filter"]
 
-    # ---------------- 🔥 STEP 1: COLLEGE FILTER ----------------
     if college:
         filtered = [c for c in chunks if c["college_name"] == college]
         if filtered:
             chunks = filtered
 
-    # ---------------- 🔥 STEP 2: INTENT PRIORITY ----------------
     intent_map = {
         "documents": ["documents", "documents_inferred", "admission"],
         "admission": ["admission"],
@@ -222,13 +210,11 @@ def node_generate_response(state: AgentState, llm) -> AgentState:
         if prioritized:
             chunks = prioritized
 
-    # ---------------- 🔥 STEP 3: CONFIDENCE FILTER ----------------
     high_conf = [c for c in chunks if c["distance"] < CONFIDENCE_THRESHOLD]
 
     if high_conf:
         chunks = high_conf
 
-    # ---------------- 🔥 STEP 4: REMOVE DUPLICATES ----------------
     seen = set()
     unique_chunks = []
     for c in chunks:
@@ -239,7 +225,6 @@ def node_generate_response(state: AgentState, llm) -> AgentState:
 
     chunks = unique_chunks
 
-    # ---------------- 🔥 STEP 5: KEEP TOP_K (NOT HARD LIMIT 5) ----------------
     chunks = chunks[:TOP_K]
 
     synthesized_flow = state.get("synthesized_flow", "")
@@ -261,7 +246,6 @@ def node_generate_response(state: AgentState, llm) -> AgentState:
             "Do not mention fees, exams, eligibility, or document lists unless the user asked for them."
         )
 
-    # ---------------- HISTORY (UNCHANGED) ----------------
     recent_history = state["messages"][:-1][-8:]
 
     llm_messages = [SystemMessage(content=SYSTEM_PROMPT)]
@@ -325,7 +309,6 @@ def node_generate_response(state: AgentState, llm) -> AgentState:
     }
 
 
-# ---------------- 🔥 NODE 5 (SAFE ADDITIONS ONLY) ----------------
 
 def node_format_output(state: AgentState) -> AgentState:
     answer = format_answer_tool(
@@ -340,8 +323,7 @@ def node_format_output(state: AgentState) -> AgentState:
 
     return {**state, "final_answer": answer}
 
-
-# ---------------- GRAPH (UNCHANGED) ----------------
+# graph construction 
 
 def build_agent(api_key=None):
     key = api_key or os.environ.get("GROQ_API_KEY")

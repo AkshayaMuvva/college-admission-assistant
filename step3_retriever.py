@@ -1,26 +1,19 @@
 
-# STEP 3 — RETRIEVER (v4 STRICT UPGRADE — PRESERVES ORIGINAL)
-
 from pathlib import Path
 from typing import Literal
 import chromadb
 from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 
-# 🔥 NEW
 from rapidfuzz import process, fuzz
 
 DB_PATH    = Path("chroma_db")
 COLLECTION = "tn_colleges"
 MODEL_NAME = "all-MiniLM-L6-v2"
 
-# 🔥 UPDATED (stricter)
 CONFIDENCE_THRESHOLD = 0.35
 TOP_K_DEFAULT        = 5
 
 ChunkType = Literal["courses", "admission", "documents", "documents_inferred", "eligibility", "all"]
-
-
-# ---------------- ORIGINAL INTENT (UNCHANGED + extended) ----------------
 
 INTENT_KEYWORDS: dict[str, list[str]] = {
     "documents": [
@@ -38,7 +31,6 @@ INTENT_KEYWORDS: dict[str, list[str]] = {
         "course","courses","branch","fee","fees","seat","intake","exam",
         "entrance","duration","btech","mtech","mba","cse","ece","civil"
     ],
-    # 🔥 NEW
     "eligibility": [
         "eligibility","criteria","eligible","requirement"
     ]
@@ -55,8 +47,6 @@ def detect_intent(query: str) -> ChunkType:
     best = max(scores, key=lambda t: scores[t])
     return best if scores[best] > 0 else "all"
 
-
-# ---------------- ORIGINAL TOKEN MATCH (UNCHANGED) ----------------
 
 def _tokenize(text: str) -> set:
     import re
@@ -91,8 +81,6 @@ def _is_anna_university_chennai_name(name: str) -> bool:
         return False
     return True
 
-
-# ---------------- 🔥 UPGRADED COLLEGE MATCH ----------------
 
 def fuzzy_college_match(query: str, all_college_names: list[str]) -> str | None:
     # FIRST: token overlap with stricter threshold to avoid false positives.
@@ -164,9 +152,6 @@ def rank_college_candidates(query: str, all_college_names: list[str], limit: int
     candidates.sort(key=lambda x: (x["confidence"], x["fuzzy_score"], x["token_overlap"]), reverse=True)
     return candidates[:limit]
 
-
-# ---------------- 🔥 KEYWORD SCORE (NEW) ----------------
-
 def keyword_score(query: str, text: str) -> int:
     q_words = set(query.lower().split())
     t_words = set(text.lower().split())
@@ -225,8 +210,6 @@ def _is_useful_step_line(line: str) -> bool:
     return True
 
 
-# ---------------- RETRIEVER CLASS ----------------
-
 class Retriever:
 
     @staticmethod
@@ -249,10 +232,8 @@ class Retriever:
             m["college_name"] for m in all_meta["metadatas"]
         })
 
-        print(f"[Retriever] Ready — {self.collection.count()} chunks | "
-              f"{len(self._all_college_names)} colleges")
+          # Initialized retriever; quiet startup for clean logs.
 
-    # ---------------- RAW QUERY ----------------
 
     def _raw_query(self, query: str, top_k: int, where: dict | None):
         kwargs = dict(query_texts=[query], n_results=top_k)
@@ -328,7 +309,6 @@ class Retriever:
 
         return inferred_results
 
-    # ---------------- COLLEGE RESOLUTION ----------------
 
     def resolve_college(self, query: str) -> str | None:
         return fuzzy_college_match(query, self._all_college_names)
@@ -375,8 +355,8 @@ class Retriever:
             return None, top["confidence"], ranked
 
         return top["college_name"], top["confidence"], ranked
-
-    # ---------------- MAIN QUERY ----------------
+    
+ # main query
 
     def query(self, user_query: str, top_k: int = TOP_K_DEFAULT,
               college_filter: str | None = None,
@@ -387,7 +367,7 @@ class Retriever:
         if college_filter is None:
             college_filter = self.resolve_college(user_query)
 
-        print(f"[Retriever] intent={intent} college={college_filter}")
+        # quiet: logging removed for submission
 
         def _where(ct):
             if college_filter and ct != "all":
@@ -399,17 +379,12 @@ class Retriever:
                 return {"chunk_type":{"$eq":ct}}
             return None
 
-        # 🔥 STRICT SEARCH
         results = self._raw_query(user_query, top_k, _where(intent))
 
-        # 🔥 FALLBACK SEARCH
         if not results or all(r["confidence"]=="low" for r in results):
-            print("[Retriever] fallback triggered")
             relaxed_where = {"college_name":{"$eq":college_filter}} if college_filter else None
             relaxed = self._raw_query(user_query, top_k, relaxed_where)
             results = results + relaxed
-
-        # ---------------- DOCUMENT FALLBACK ----------------
 
         if intent == "documents":
             explicit_ok = any(r["confidence"]=="high" for r in results)
@@ -430,7 +405,6 @@ class Retriever:
                 if inferred_rules:
                     results = inferred_rules + results
 
-        # 🔥 REMOVE DUPLICATES
         seen = set()
         final = []
         for r in results:
@@ -451,8 +425,6 @@ class Retriever:
         )
 
         return final[:top_k]
-
-    # ---------------- ORIGINAL FUNCTION PRESERVED ----------------
 
     def query_college(self, college_name: str):
         res = self.collection.get(where={"college_name":{"$eq":college_name}})
@@ -539,33 +511,4 @@ class Retriever:
         return title + "\n" + "\n".join(lines)
 
 
-def main():
-    retriever = Retriever()
-    print()
-
-    test_queries = [
-        ("What entrance exams are accepted for VIT CSE?", None),
-        ("How do I apply to Anna University?", None),
-        ("What documents do I need for SRM University admission?", None),
-        ("What certificates are required for Easwari Engineering College?", None),
-        ("Which colleges accept TNEA for B.Tech Mechanical Engineering?", None),
-        ("What is the fee for B.Tech at IIT Madras?", None),
-        ("What are the eligibility criteria for NIT Trichy?", None),
-        ("Qualifying examination needed for Amrita Vishwa Vidyapeetham?", None),
-    ]
-
-    for query, college in test_queries:
-        intent = detect_intent(query)
-        print("-" * 65)
-        print(f"Q      : {query}")
-        print(f"Intent : {intent}")
-        results = retriever.query(query, top_k=2, college_filter=college)
-        for i, r in enumerate(results[:2], 1):
-            fb = f"  ! {r['fallback_note']}" if "fallback_note" in r else ""
-            print(f"\n  [{i}] {r['college_name']}  ({r['chunk_type']})  conf={r['confidence']}  dist={r['distance']}{fb}")
-            preview = "\n      ".join(r["text"].split("\n")[:4])
-            print(f"      {preview}")
-        print()
-
-if __name__ == "__main__":
-    main()
+# Test harness removed for clean submission. Import and use `Retriever` from application code.

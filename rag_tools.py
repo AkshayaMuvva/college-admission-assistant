@@ -58,8 +58,8 @@ def _build_clarification_question(query: str, top_two: list[dict]) -> str:
 def resolve_query_tool(retriever, query: str, intent_detector) -> dict[str, Any]:
     intent = intent_detector(query)
     college, conf, ranked = retriever.resolve_college_with_confidence(query)
+
     # Avoid repeatedly prompting for college selection on broad or low-confidence queries.
-    # If confidence is weak, continue as a general chatbot response.
     needs_clarification = college is None and len(ranked) >= 2 and conf >= 0.56
 
     clarification_question = ""

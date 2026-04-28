@@ -1,21 +1,10 @@
-"""
-STEP 1 — CHUNKER  (v4 STRICT — original + safe fixes)
-=====================================================
-Preserves ALL original logic.
-Adds:
-  ✔ Extract documents from "other"
-  ✔ Add eligibility chunk
-  ✔ Add dates chunk
-  ✔ Reduce chunk size for better retrieval
-"""
-
 import json
 from pathlib import Path
 
 INPUT_PATH  = Path("cleaned_colleges.json")
 OUTPUT_PATH = Path("chunks.json")
 
-MAX_CHUNK_CHARS   = 600   # 🔥 reduced from 1200
+MAX_CHUNK_CHARS   = 600  
 RECURSIVE_OVERLAP = 80
 
 DOCUMENT_SIGNAL_KEYWORDS = [
@@ -28,8 +17,6 @@ DOCUMENT_SIGNAL_KEYWORDS = [
     "submit the following", "upload", "attested",
 ]
 
-
-# ------------------ ORIGINAL FUNCTIONS (UNCHANGED) ------------------
 
 def iterative_split(text, max_chars=MAX_CHUNK_CHARS, overlap=RECURSIVE_OVERLAP):
     if len(text) <= max_chars:
@@ -88,9 +75,6 @@ def split_text(text, header=""):
         result.append((pfx + part).strip())
     return result
 
-
-# ------------------ 🔥 UPDATED DOCUMENT EXTRACTION ------------------
-
 def extract_document_sentences(steps, other):
     found, seen = [], set()
 
@@ -113,8 +97,6 @@ def extract_document_sentences(steps, other):
 
     return found
 
-
-# ------------------ EXISTING BUILDERS (UNCHANGED) ------------------
 
 def build_courses_chunks(college):
     courses = college.get("courses", {})
@@ -207,8 +189,6 @@ def build_documents_inferred_chunk(college):
             "metadata": {"college_name": name}}
 
 
-# ------------------ 🔥 NEW: ELIGIBILITY ------------------
-
 def build_eligibility_chunk(college):
     steps = college.get("admission_process", {}).get("steps", [])
     elig = [s for s in steps if "eligib" in s.lower() or "criteria" in s.lower()]
@@ -227,8 +207,6 @@ def build_eligibility_chunk(college):
             "metadata": {"college_name": name}}
 
 
-# ------------------ 🔥 NEW: DATES ------------------
-
 def build_dates_chunk(college):
     dates = college.get("admission_process", {}).get("dates", [])
     if not dates:
@@ -244,9 +222,6 @@ def build_dates_chunk(college):
             "college_name": name,
             "text": "\n".join(lines),
             "metadata": {"college_name": name}}
-
-
-# ------------------ MAIN ------------------
 
 def main():
     with open(INPUT_PATH, encoding="utf-8") as f:
